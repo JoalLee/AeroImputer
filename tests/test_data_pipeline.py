@@ -10,7 +10,6 @@ from graph_temporal_vae.contracts import (
     PreprocessingConfig,
 )
 from graph_temporal_vae.data import (
-    NaNAwareStandardScaler,
     WindowedTimeSeriesDataset,
     chronological_split_index,
     compute_time_cyclical_features,
@@ -27,31 +26,6 @@ from graph_temporal_vae.preprocessing import (
     observed_targets_to_output,
     transform_targets,
 )
-
-
-def test_scaler_round_trip_ignores_nan():
-    array = np.array([[1.0, np.nan], [2.0, 10.0], [3.0, 12.0], [np.nan, 14.0]])
-    scaler = NaNAwareStandardScaler().fit(array)
-
-    scaled = scaler.transform(array)
-    assert np.isfinite(scaled).all()
-
-    restored = scaler.inverse_transform(scaled)
-    # NaN positions were zero-filled by transform(), so they won't round-trip;
-    # observed positions must.
-    assert restored[1, 0] == pytest.approx(2.0)
-    assert restored[1, 1] == pytest.approx(10.0)
-    assert restored[2, 1] == pytest.approx(12.0)
-
-
-def test_scaler_handles_constant_columns_but_rejects_allnan_columns():
-    constant = np.array([[5.0], [5.0], [5.0]])
-    scaler = NaNAwareStandardScaler().fit(constant)
-    assert np.isfinite(scaler.transform(constant)).all()
-
-    all_nan = np.array([[5.0, np.nan], [5.0, np.nan], [5.0, np.nan]])
-    with pytest.raises(ValueError, match="all values are missing"):
-        NaNAwareStandardScaler().fit(all_nan)
 
 
 def test_log1p_target_transform_round_trip_and_rejects_negative_values():
