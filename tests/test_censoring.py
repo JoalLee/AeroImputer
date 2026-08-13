@@ -23,11 +23,38 @@ from graph_temporal_vae.data import WindowedTimeSeriesDataset
 from graph_temporal_vae.infer import impute, load_bundle, truncate_below_limit
 from graph_temporal_vae.preprocessing import fit_target_scaler, transform_targets
 from graph_temporal_vae.train import (
+    _censored_nll,
+    _combine_censored_point_loss,
     log_ndtr,
+    masked_censored_nll_components,
     student_t_log_cdf,
     train_from_config,
     vae_loss,
 )
+
+
+def _full_grid_censored_loss(
+    point_loss,
+    metric_mask,
+    censor_mask,
+    threshold,
+    mean,
+    logvar,
+    *,
+    df,
+):
+    while threshold.ndim < mean.ndim:
+        threshold = threshold.unsqueeze(0)
+    censored = _censored_nll(
+        mean,
+        logvar,
+        threshold,
+        var_min=1e-3,
+        var_max=10.0,
+        use_student_t_nll=True,
+        df=df,
+    )
+    return torch.where(censor_mask.bool(), censored, point_loss), metric_mask + censor_mask
 
 
 def _schema():
@@ -508,3 +535,82 @@ def test_cli_accepts_a_threshold_table(tmp_path):
         "-o", str(bundle_path),
     ])
     assert load_bundle(str(bundle_path))["censoring"].active
+
+
+def test_sparse_censored_loss_matches_full_grid_values_and_gradients():
+    torch.manual_seed(0)
+    shape = (4, 6, 5)
+    base_mean = torch.randn(shape)
+    base_logvar = torch.randn(shape) * 0.1
+    base_point_loss = torch.randn(shape)
+    metric_mask = torch.ones(shape)
+    censor_mask = (torch.rand(shape) < 0.1).float()
+    censor_mask[0, 0, 0] = 1.0
+    threshold = torch.rand(shape[-1])
+    df = torch.tensor(3.0)
+
+    def run(fn):
+        mean = base_mean.clone().requires_grad_()
+        logvar = base_logvar.clone().requires_grad_()
+        point_loss = base_point_loss.clone().requires_grad_()
+        combined, mask_out = fn(
+            point_loss,
+            metric_mask,
+            censor_mask,
+            threshold,
+            mean,
+            logvar,
+            df=df,
+        )
+        grads = torch.autograd.grad(combined.sum(), [mean, logvar, point_loss])
+        return combined.detach(), mask_out, grads
+
+    expected = run(_full_grid_censored_loss)
+
+    def sparse(point_loss, metric_mask, censor_mask, threshold, mean, logvar, *, df):
+        return _combine_censored_point_loss(
+            point_loss,
+            metric_mask,
+            censor_mask,
+            threshold,
+            mean,
+            logvar,
+            var_min=1e-3,
+            var_max=10.0,
+            use_student_t_nll=True,
+            df=df,
+        )
+
+    actual = run(sparse)
+    assert torch.equal(expected[0], actual[0])
+    assert torch.equal(expected[1], actual[1])
+    for expected_grad, actual_grad in zip(expected[2], actual[2]):
+        assert torch.equal(expected_grad, actual_grad)
+
+
+def test_sparse_censored_metric_matches_full_grid_sum():
+    torch.manual_seed(1)
+    shape = (3, 5, 4)
+    mean = torch.randn(shape)
+    logvar = torch.randn(shape) * 0.1
+    threshold = torch.rand(shape[-1])
+    mask = (torch.rand(shape) < 0.15).float()
+    mask[0, 0, 0] = 1.0
+
+    actual_sum, actual_count = masked_censored_nll_components(
+        mean,
+        logvar,
+        threshold,
+        mask,
+        use_student_t_nll=True,
+    )
+    full_threshold = threshold[None, None, :]
+    expected = _censored_nll(
+        mean,
+        logvar,
+        full_threshold,
+        use_student_t_nll=True,
+        df=torch.tensor(3.0),
+    )
+    assert float(actual_sum) == pytest.approx(float((expected * mask).sum()))
+    assert float(actual_count) == pytest.approx(float(mask.sum()))

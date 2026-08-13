@@ -80,61 +80,6 @@ def inverse_target_values(array, transform="none"):
     return np.expm1(values).clip(min=0.0)
 
 
-class NaNAwareStandardScaler:
-    """Per-feature z-score scaler that ignores NaNs when fitting.
-
-    Persisted via ``to_dict``/``from_dict`` so training and inference always
-    share the exact same statistics instead of each re-fitting from scratch.
-    """
-
-    def __init__(self):
-        self.mean_ = None
-        self.std_ = None
-
-    def fit(self, array):
-        values = np.asarray(array, dtype=np.float64)
-        if values.ndim != 2:
-            raise ValueError(f"Scaler input must be 2-D, got shape {values.shape}")
-        if values.shape[1] == 0:
-            self.mean_ = np.zeros(0, dtype=np.float64)
-            self.std_ = np.ones(0, dtype=np.float64)
-            return self
-        all_nan = np.isnan(values).all(axis=0)
-        if all_nan.any():
-            indices = np.flatnonzero(all_nan).tolist()
-            raise ValueError(
-                f"Cannot fit scaler: all values are missing in column indices {indices}"
-            )
-        mean = np.nanmean(values, axis=0)
-        std = np.nanstd(values, axis=0)
-        self.mean_ = mean
-        self.std_ = np.where(std < 1e-8, 1.0, std)
-        return self
-
-    def transform(self, array):
-        scaled = (array - self.mean_) / self.std_
-        return np.nan_to_num(scaled, nan=0.0)
-
-    def fit_transform(self, array):
-        return self.fit(array).transform(array)
-
-    def inverse_transform(self, array):
-        return array * self.std_ + self.mean_
-
-    def inverse_transform_std(self, std_array):
-        return std_array * self.std_
-
-    def to_dict(self):
-        return {"mean": self.mean_.tolist(), "std": self.std_.tolist()}
-
-    @classmethod
-    def from_dict(cls, state):
-        scaler = cls()
-        scaler.mean_ = np.asarray(state["mean"], dtype=np.float64)
-        scaler.std_ = np.asarray(state["std"], dtype=np.float64)
-        return scaler
-
-
 def _resolve_time_grid(index, expected_frequency=None):
     """Return a concrete pandas offset for an observed timestamp index."""
     if expected_frequency:
@@ -735,12 +680,12 @@ def _empirical_gap_durations(observed_mask):
     return np.asarray(durations, dtype=np.int64)
 
 
-def _sample_block_mask(
+def _sample_block_bounds(
     length, rng, mean_duration, std_duration, min_duration, max_duration,
     duration_pool=None,
 ):
     if length <= 0:
-        return np.zeros(0, dtype=bool)
+        return 0, 0
     if duration_pool is not None and len(duration_pool):
         duration = int(rng.choice(duration_pool))
     elif std_duration:
@@ -749,6 +694,19 @@ def _sample_block_mask(
         duration = int(mean_duration)
     duration = max(int(min_duration), min(int(max_duration), duration, length))
     start = int(rng.integers(0, length - duration + 1))
+    return start, duration
+
+
+def _sample_block_mask(
+    length, rng, mean_duration, std_duration, min_duration, max_duration,
+    duration_pool=None,
+):
+    if length <= 0:
+        return np.zeros(0, dtype=bool)
+    start, duration = _sample_block_bounds(
+        length, rng, mean_duration, std_duration, min_duration, max_duration,
+        duration_pool=duration_pool,
+    )
     mask = np.zeros(length, dtype=bool)
     mask[start:start + duration] = True
     return mask
@@ -897,8 +855,8 @@ def sample_block_heldout_mask_to_ratio(
     n_chem = min(max(0, int(config.get("n_chem", 0))), n_features)
     heldout = np.zeros_like(observed_mask, dtype=bool)
 
-    def trim_to_remaining(candidate, remaining):
-        if float((candidate * cell_weights).sum()) <= remaining:
+    def trim_to_remaining(candidate, weights, remaining):
+        if float((candidate * weights).sum()) <= remaining:
             return candidate
         active_rows = np.flatnonzero(candidate.any(axis=1))
         if active_rows.size == 0:
@@ -906,7 +864,7 @@ def sample_block_heldout_mask_to_ratio(
         first, last = int(active_rows[0]), int(active_rows[-1])
         row_counts = (
             candidate[first:last + 1]
-            * cell_weights[first:last + 1]
+            * weights[first:last + 1]
         ).sum(axis=1)
         prefix_counts = np.cumsum(row_counts)
         suffix_counts = np.cumsum(row_counts[::-1])
@@ -941,25 +899,30 @@ def sample_block_heldout_mask_to_ratio(
             if config.get("duration_source") == "empirical" else None
         )
 
-        def current_count():
-            return float((heldout[:, columns] * cell_weights).sum())
-
-        while current_count() < target_count and attempts < max_attempts:
+        count = 0.0
+        while count < target_count and attempts < max_attempts:
             for _ in range(max(1, blocks_per_round)):
                 attempts += 1
-                time_mask = _sample_block_mask(
+                block_start, duration = _sample_block_bounds(
                     length, rng, mean_duration, std_duration,
                     min_duration, max_duration, duration_pool=duration_pool,
                 )
-                candidate = time_mask[:, None] & eligible & ~heldout[:, columns]
+                block_end = block_start + duration
+                candidate = (
+                    eligible[block_start:block_end]
+                    & ~heldout[block_start:block_end, columns]
+                )
                 if not candidate.any():
                     if attempts >= max_attempts:
                         break
                     continue
-                current = current_count()
-                candidate = trim_to_remaining(candidate, target_count - current)
-                heldout[:, columns] |= candidate
-                if current_count() >= target_count:
+                block_weights = cell_weights[block_start:block_end]
+                candidate = trim_to_remaining(
+                    candidate, block_weights, target_count - count
+                )
+                heldout[block_start:block_end, columns] |= candidate
+                count += float((candidate * block_weights).sum())
+                if count >= target_count:
                     break
 
     fill_family(np.arange(n_chem), int(config.get("chem_blocks", 1)))

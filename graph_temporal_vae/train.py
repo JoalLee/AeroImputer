@@ -321,23 +321,30 @@ def _combine_censored_point_loss(
     if censor_mask is None or censor_threshold is None:
         return point_loss, metric_mask
     censor_mask = censor_mask.float()
-    if float(censor_mask.sum()) == 0.0:
+    censor_mask_bool = censor_mask.bool()
+    if not bool(censor_mask_bool.any()):
         return point_loss, metric_mask
     # Uncensored features carry a NaN threshold; their censor mask is zero but
     # a NaN would still propagate through torch.where's backward pass.
     threshold = torch.nan_to_num(censor_threshold, nan=0.0).to(recon_mean.dtype)
     while threshold.ndim < recon_mean.ndim:
         threshold = threshold.unsqueeze(0)
+    threshold = threshold.expand_as(recon_mean)
+    selected_df = df
+    if use_student_t_nll and df is not None:
+        selected_df = torch.as_tensor(
+            df, device=recon_mean.device, dtype=recon_mean.dtype
+        ).expand_as(recon_mean)[censor_mask_bool]
     censored_loss = _censored_nll(
-        recon_mean,
-        recon_logvar,
-        threshold,
+        recon_mean[censor_mask_bool],
+        recon_logvar[censor_mask_bool] if recon_logvar is not None else None,
+        threshold[censor_mask_bool],
         var_min=var_min,
         var_max=var_max,
         use_student_t_nll=use_student_t_nll,
-        df=df,
+        df=selected_df,
     )
-    combined = torch.where(censor_mask.bool(), censored_loss, point_loss)
+    combined = point_loss.masked_scatter(censor_mask_bool, censored_loss)
     return combined, metric_mask + censor_mask
 
 
@@ -632,24 +639,31 @@ def masked_censored_nll_components(
     one at the expense of the other is visible rather than silent.
     """
     mask = mask.float()
-    if censor_threshold is None or float(mask.sum()) == 0.0:
+    mask_bool = mask.bool()
+    if censor_threshold is None or not bool(mask_bool.any()):
         return torch.zeros((), device=recon_mean.device), torch.zeros((), device=recon_mean.device)
     threshold = torch.nan_to_num(censor_threshold, nan=0.0).to(recon_mean.dtype)
     while threshold.ndim < recon_mean.ndim:
         threshold = threshold.unsqueeze(0)
+    threshold = threshold.expand_as(recon_mean)
+    df = (
+        _likelihood_df(model, recon_mean.shape[-1], recon_mean.device, recon_mean.dtype)
+        if use_student_t_nll else None
+    )
+    if use_student_t_nll and df is not None:
+        df = torch.as_tensor(
+            df, device=recon_mean.device, dtype=recon_mean.dtype
+        ).expand_as(recon_mean)[mask_bool]
     point_nll = _censored_nll(
-        recon_mean,
-        recon_logvar,
-        threshold,
+        recon_mean[mask_bool],
+        recon_logvar[mask_bool] if recon_logvar is not None else None,
+        threshold[mask_bool],
         var_min=var_min,
         var_max=var_max,
         use_student_t_nll=use_student_t_nll,
-        df=(
-            _likelihood_df(model, recon_mean.shape[-1], recon_mean.device, recon_mean.dtype)
-            if use_student_t_nll else None
-        ),
+        df=df,
     )
-    return (point_nll * mask).sum(), mask.sum()
+    return point_nll.sum(), mask.sum()
 
 
 def masked_nll(
