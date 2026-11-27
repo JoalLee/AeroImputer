@@ -2,14 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from graph_temporal_vae.contracts import (
+from legacy_graph_vae.contracts import (
     DataSchema,
     ModalityFiles,
     ModalityInputs,
     ModalityPreprocessing,
     PreprocessingConfig,
 )
-from graph_temporal_vae.data import (
+from legacy_graph_vae.data import (
     WindowedTimeSeriesDataset,
     chronological_split_index,
     compute_time_cyclical_features,
@@ -20,7 +20,7 @@ from graph_temporal_vae.data import (
     sample_block_heldout_mask_to_ratio,
     transform_target_values,
 )
-from graph_temporal_vae.preprocessing import (
+from legacy_graph_vae.preprocessing import (
     NaNAwareAffineScaler,
     fit_target_scaler,
     observed_targets_to_output,

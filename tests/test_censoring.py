@@ -6,7 +6,7 @@ import pytest
 import torch
 from scipy.stats import t as scipy_student_t
 
-from graph_temporal_vae.censoring import (
+from legacy_graph_vae.censoring import (
     STATE_CENSORED,
     STATE_MISSING,
     STATE_OBSERVED,
@@ -17,12 +17,12 @@ from graph_temporal_vae.censoring import (
     high_censoring_columns,
     model_space_thresholds,
 )
-from graph_temporal_vae.config import TrainConfig
-from graph_temporal_vae.contracts import DataSchema, ModalityPreprocessing, PreprocessingConfig
-from graph_temporal_vae.data import WindowedTimeSeriesDataset
-from graph_temporal_vae.infer import impute, load_bundle, truncate_below_limit
-from graph_temporal_vae.preprocessing import fit_target_scaler, transform_targets
-from graph_temporal_vae.train import (
+from legacy_graph_vae.config import TrainConfig
+from legacy_graph_vae.contracts import DataSchema, ModalityPreprocessing, PreprocessingConfig
+from legacy_graph_vae.data import WindowedTimeSeriesDataset
+from legacy_graph_vae.infer import impute, load_bundle, truncate_below_limit
+from legacy_graph_vae.preprocessing import fit_target_scaler, transform_targets
+from legacy_graph_vae.train import (
     _censored_nll,
     _combine_censored_point_loss,
     log_ndtr,
@@ -387,7 +387,7 @@ def test_truncated_mean_never_exceeds_the_limit(mean, std):
 
 
 def test_inverse_mills_ratio_is_continuous_across_the_tail_cutoff():
-    from graph_temporal_vae.infer import _inverse_mills_ratio
+    from legacy_graph_vae.infer import _inverse_mills_ratio
 
     left = _inverse_mills_ratio(np.array([-5.001]))[0]
     right = _inverse_mills_ratio(np.array([-4.999]))[0]
@@ -517,7 +517,7 @@ def test_censoring_disabled_is_bit_identical_to_the_previous_pipeline(tmp_path):
 
 
 def test_cli_accepts_a_threshold_table(tmp_path):
-    from graph_temporal_vae.cli import main as cli_main
+    from legacy_graph_vae.cli import main as cli_main
 
     paths = _write_modality_csvs(tmp_path)
     table = tmp_path / "mdl.json"

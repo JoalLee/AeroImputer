@@ -42,15 +42,15 @@ from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from graph_temporal_vae.censoring import (
+from legacy_graph_vae.censoring import (
     STATE_CENSORED,
     STATE_OBSERVED,
     CensoringConfig,
     apply_input_fill,
     build_state_matrix,
 )
-from graph_temporal_vae.contracts import ModalityFiles
-from graph_temporal_vae.data import (
+from legacy_graph_vae.contracts import ModalityFiles
+from legacy_graph_vae.data import (
     compute_window_starts,
     load_frame,
     load_modality_frame,
@@ -58,18 +58,18 @@ from graph_temporal_vae.data import (
     sample_anchor_constrained_heldout_mask,
     sample_block_heldout_mask_to_ratio,
 )
-from graph_temporal_vae.infer import (
+from legacy_graph_vae.infer import (
     load_bundle,
     summary_to_output_scale,
     trapezoid_position_weights,
 )
-from graph_temporal_vae.preprocessing import (
+from legacy_graph_vae.preprocessing import (
     observed_targets_to_output,
     transform_auxiliary,
     transform_targets,
 )
-from graph_temporal_vae.utils import is_interactive
-from graph_temporal_vae.window_aggregation import StreamingWindowAggregator
+from legacy_graph_vae.utils import is_interactive
+from legacy_graph_vae.window_aggregation import StreamingWindowAggregator
 
 # Same category definitions as the research repo's ablation_heldout_eval.py
 # (CHEM_GROUPS / PSD_GROUPS), so per-category macro-averages are directly

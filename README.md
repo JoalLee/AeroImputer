@@ -76,6 +76,9 @@ The repository ships reusable code and small public examples. The thesis measure
 
 ## Development
 
+The installed package lives in `aeroimputer/`. The original model lives in
+`legacy_graph_vae/` for source-tree regression tests.
+
 ```bash
 python -m pytest
 python examples/minimal_forward.py

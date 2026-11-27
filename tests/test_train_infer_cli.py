@@ -9,18 +9,18 @@ import pandas as pd
 import pytest
 import torch
 
-import graph_temporal_vae.cli as cli_module
-from graph_temporal_vae.api import fit_multimodal, impute_multimodal
-from graph_temporal_vae.bundle import inspect_bundle
-from graph_temporal_vae.cli import main as cli_main
-from graph_temporal_vae.config import TrainConfig
-from graph_temporal_vae.contracts import InferenceConfig
-from graph_temporal_vae.data import (
+import legacy_graph_vae.cli as cli_module
+from legacy_graph_vae.api import fit_multimodal, impute_multimodal
+from legacy_graph_vae.bundle import inspect_bundle
+from legacy_graph_vae.cli import main as cli_main
+from legacy_graph_vae.config import TrainConfig
+from legacy_graph_vae.contracts import InferenceConfig
+from legacy_graph_vae.data import (
     WindowedTimeSeriesDataset,
     sample_anchor_constrained_heldout_mask,
     sample_dynamic_heldout_mask,
 )
-from graph_temporal_vae.infer import (
+from legacy_graph_vae.infer import (
     aggregate_window_samples,
     load_bundle,
     summary_to_output_scale,
@@ -28,8 +28,8 @@ from graph_temporal_vae.infer import (
     write_imputation_manifest,
     write_imputed_wide_outputs,
 )
-from graph_temporal_vae.model_graph_uq import ImputationVAE_Graph
-from graph_temporal_vae.train import (
+from legacy_graph_vae.model_graph_uq import ImputationVAE_Graph
+from legacy_graph_vae.train import (
     Trainer,
     _loader_options,
     _student_t_nll,
@@ -38,7 +38,7 @@ from graph_temporal_vae.train import (
     train_from_config,
     vae_loss,
 )
-from graph_temporal_vae.window_aggregation import (
+from legacy_graph_vae.window_aggregation import (
     StreamingWindowAggregator,
     weighted_empirical_crps,
 )
@@ -453,7 +453,7 @@ def test_train_then_impute_round_trip(tmp_path):
 
 
 def test_write_imputed_wide_outputs_preserves_modality_schema(tmp_path):
-    from graph_temporal_vae.contracts import DataSchema
+    from legacy_graph_vae.contracts import DataSchema
 
     timestamps = pd.date_range("2024-01-01", periods=3, freq="h")
     schema = DataSchema(
@@ -499,7 +499,7 @@ def test_write_imputed_wide_outputs_preserves_modality_schema(tmp_path):
 
 
 def test_write_imputation_manifest_records_resolved_inference_contract(tmp_path):
-    from graph_temporal_vae.contracts import DataSchema
+    from legacy_graph_vae.contracts import DataSchema
 
     schema = DataSchema(
         timestamp_col="time",
@@ -543,7 +543,7 @@ def test_write_imputation_manifest_records_resolved_inference_contract(tmp_path)
 
 
 def test_impute_cli_both_format_writes_tidy_wide_and_manifest(tmp_path, monkeypatch):
-    from graph_temporal_vae.contracts import DataSchema
+    from legacy_graph_vae.contracts import DataSchema
 
     schema = DataSchema(
         timestamp_col="time",

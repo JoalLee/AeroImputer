@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from graph_temporal_vae import ImputationVAE, ImputationVAE_Graph, ImputationVAE_UQ
-from graph_temporal_vae.model_graph_uq import CrossModalGraphLayer
+from legacy_graph_vae import ImputationVAE, ImputationVAE_Graph, ImputationVAE_UQ
+from legacy_graph_vae.model_graph_uq import CrossModalGraphLayer
 
 
 def _inputs(batch_size=2, window_size=24, target_dim=6, aux_dim=3):
