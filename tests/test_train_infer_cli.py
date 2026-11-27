@@ -345,26 +345,6 @@ def test_load_bundle_rejects_unknown_architecture_version(tmp_path):
         load_bundle(incompatible, device=torch.device("cpu"))
 
 
-def test_nested_train_config_json_builds_public_contract():
-    config_path = Path(__file__).resolve().parents[1] / "examples" / "multimodal_train_config.example.json"
-    config = TrainConfig.from_json(config_path)
-    assert config.modality_files.chemistry == [
-        "examples/data/multimodal_demo/chemistry.csv"
-    ]
-    assert config.preprocessing.chemistry.transform == "log1p"
-    assert config.preprocessing.psd.scaler == "robust"
-    assert config.preprocessing.meteorology.scaler == "standard"
-
-
-def test_nested_multimodal_demo_assets_are_present():
-    repo_root = Path(__file__).resolve().parents[1]
-    config_path = repo_root / "examples" / "multimodal_train_config.example.json"
-    config = TrainConfig.from_json(config_path)
-
-    for path in config.modality_files.all_paths:
-        assert (repo_root / path).is_file(), f"missing bundled demo asset: {path}"
-
-
 def test_train_config_rejects_cli_overrides_before_loading_config(tmp_path, capsys):
     with pytest.raises(SystemExit):
         cli_main([

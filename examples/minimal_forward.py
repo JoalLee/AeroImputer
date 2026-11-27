@@ -1,55 +1,25 @@
-from pathlib import Path
-import sys
+"""Run the thesis model on one synthetic window in token space."""
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from graph_temporal_vae import ImputationVAE_Graph
+from aeroimputer import AeroImputer
 
 
 def main():
-    torch.manual_seed(7)
-
-    batch_size = 2
-    window_size = 24
-    target_dim = 6
-    aux_dim = 3
-
-    model = ImputationVAE_Graph(
-        target_dim=target_dim,
-        aux_dim=aux_dim,
-        window_size=window_size,
-        latent_dim=12,
-        hidden_dims=[24, 24],
-        encoder_layers=2,
-        decoder_layers=2,
-        n_graph_heads=2,
-        n_chem=3,
-        dropout=0.0,
-    )
-
-    x = torch.randn(batch_size, window_size, target_dim)
-    cond = torch.randn(batch_size, window_size, aux_dim)
-    mask = torch.randint(0, 2, (batch_size, window_size, target_dim)).float()
-    x_masked = x * mask
-
-    model.eval()
-    with torch.no_grad():
-        recon_mean, recon_logvar, mu, logvar, graph_attention = model(
-            x_masked,
-            cond,
-            mask,
-        )
-
-    print("recon_mean:", tuple(recon_mean.shape))
-    print("recon_logvar:", None if recon_logvar is None else tuple(recon_logvar.shape))
-    print("mu:", tuple(mu.shape))
-    print("logvar:", tuple(logvar.shape))
-    print(
-        "graph_attention:",
-        None if graph_attention is None else tuple(graph_attention.shape),
-    )
+    model = AeroImputer(n_chem=32, n_psd_bins=230, n_aux=5, n_psd_codes=33).eval()
+    values = torch.randn(1, 168, 65)
+    visible = torch.rand_like(values) > 0.2
+    query = ~visible
+    censored = torch.zeros_like(visible)
+    meteorology = torch.randn(1, 168, 5)
+    calendar = torch.zeros(1, 168, 6)
+    with torch.inference_mode():
+        mean, logvar = model.encode(values, visible, query, censored, meteorology, calendar)
+        prediction = model.decode(mean, meteorology, calendar)
+    print("Posterior", mean.shape, logvar.shape)
+    print("Chem centers", prediction.chem.shape)
+    print("PSD coefficients", prediction.psd.shape)
+    print("PSD bin log-variance", prediction.psd_logvar.shape)
 
 
 if __name__ == "__main__":
